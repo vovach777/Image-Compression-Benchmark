@@ -1,0 +1,4 @@
+codec/bin/
+RunBenchmark_output/
+*.pyc
+__pycache__/
