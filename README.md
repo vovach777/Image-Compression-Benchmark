@@ -111,6 +111,27 @@ BIN_DIR=/path/to/bin BENCH_CPUSET=5 nice -n 19 \
 * `--no-verify` skips the pixel comparison (not recommended).
 * Tables are printed as Markdown and, with `--markdown FILE`, also written to a file.
 
+### Parallel sweep (one core per codec)
+
+Every codec is single-threaded, so they can run **at the same time** if each is pinned to a
+different physical core:
+
+```sh
+BIN_DIR=/path/to/bin python3 parallel_bench.py datasets/clic2020_train --cpus 0-11 --out /tmp/sweep
+```
+
+Wall time drops from "sum of all codecs" to "slowest codec" (measured on 59 CLIC images:
+7.5 min -> 4.1 min). What it does to the numbers, measured against the sequential run on the
+same files:
+
+| | effect |
+|---|---|
+| compressed bytes | **bit-identical** — the codecs are deterministic |
+| enc/dec time, memory-heavy codecs (OpenJPEG, WebP, JPEG XL -e7, PNG) | **+3…7%** |
+| enc/dec time, codecs finishing under a second (pyr53, PALIC-2, HALIC, JPEG XL -e1) | **+30…60%** — those totals are scheduling noise, not work |
+
+**Use it for quick or large sweeps; publish numbers from a sequential run.**
+
 ---
 
 ## Measured results
@@ -200,6 +221,7 @@ aborting the run.
 
 ```
 RunBenchmark.py          the runner (Linux, single-thread, Markdown output)
+parallel_bench.py        one pinned process per codec + merged table
 results/                 measured tables from real runs
 docs/README_upstream.md  original upstream (Windows) documentation
 codec/                   upstream codec wrappers; codec/bin/ is git-ignored
