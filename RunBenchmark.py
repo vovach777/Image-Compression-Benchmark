@@ -300,22 +300,24 @@ def bench_dataset(src_path, codecs, verify=True):
 
 def fmt_table(res, label):
     png = next((r for r in res['rows'] if r['name'].startswith('PNG') and r['err'] is None), None)
+    j2k = next((r for r in res['rows'] if r['name'].startswith('OpenJPEG') and r['err'] is None), None)
     L = ['### %s' % label, '',
          '`%d files`, `%.1f Mpx`, `%.1f MB` of pixels, single thread.' %
          (res['files'], res['total_px'] / 1e6, res['total_by'] / 1e6), '',
-         '| Codec | Bytes | bpp | vs PNG | enc s | enc MP/s | dec s | dec MP/s | ok/total |',
-         '|---|---:|---:|---:|---:|---:|---:|---:|---:|']
+         '| Codec | Bytes | bpp | vs PNG | vs J2K | enc s | enc MP/s | dec s | dec MP/s | ok/total |',
+         '|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|']
     for r in res['rows']:
         if r['err']:
-            L.append('| %s | — | — | — | — | — | — | — | 0/%d |' % (r['name'], r['total']))
+            L.append('| %s | — | — | — | — | — | — | — | — | 0/%d |' % (r['name'], r['total']))
             continue
         bpp = 8.0 * r['nbytes'] / r['pixels']
         vs = ('%+.1f%%' % (100.0 * (r['nbytes'] / png['nbytes'] - 1))) if png else '—'
+        vsj = ('%+.2f%%' % (100.0 * (r['nbytes'] / j2k['nbytes'] - 1))) if j2k else '—'
         enc_mp = r['pixels'] / r['enc_time'] / 1e6 if r['enc_time'] > 0 else 0
         dec_mp = r['pixels'] / r['dec_time'] / 1e6 if r['dec_time'] > 0 else 0
         okc = '%d/%d%s' % (r['ok'], r['total'], '¹' if r['ok'] < r['total'] else '')
-        L.append('| %s | %d | %.4f | %s | %.2f | %.1f | %.2f | %.1f | %s |'
-                 % (r['name'], r['nbytes'], bpp, vs, r['enc_time'], enc_mp,
+        L.append('| %s | %d | %.4f | %s | %s | %.2f | %.1f | %.2f | %.1f | %s |'
+                 % (r['name'], r['nbytes'], bpp, vs, vsj, r['enc_time'], enc_mp,
                     r['dec_time'], dec_mp, okc))
     L.append('')
     errs = [r for r in res['rows'] if r['err']]
