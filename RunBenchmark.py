@@ -12,11 +12,15 @@ Fork of WangXuan95/Image-Compression-Benchmark adapted for Linux:
   * Markdown output with Bytes, bpp, vs PNG baseline, enc/dec MP/s, ok/total
 
 Usage:
-    python3 RunBenchmark.py <img_dir> [<img_dir> ...] [--markdown out.md] [--no-verify]
+    python3 RunBenchmark.py <img_dir> [<img_dir> ...]
+                            [--markdown out.md] [--no-verify] [--only REGEX]
 
 Environment:
-    BIN_DIR     directory with codec binaries (default: this repo's codec/bin, then PATH)
+    BIN_DIR       directory with codec binaries (default: this repo's codec/bin, then PATH)
     BENCH_CPUSET  CPU list to pin every codec process to (e.g. "5"); empty = no pinning
+
+Every codec is executed as an argv list (no shell), so file names with spaces,
+parentheses or quotes are handled correctly.
 """
 import sys
 import os
@@ -34,6 +38,8 @@ REPO = os.path.dirname(os.path.abspath(__file__))
 BIN_DIR = os.environ.get('BIN_DIR') or os.path.join(REPO, 'codec', 'bin')
 CPUSET = os.environ.get('BENCH_CPUSET', '').strip()
 
+DEC_CUR = {'ch': 3}        # channels of the image currently being decoded (PNG/WebP paths)
+
 
 # ----------------------------------------------------------------------------- helpers
 def find_bin(name):
@@ -44,11 +50,17 @@ def find_bin(name):
     return shutil.which(name)
 
 
-def run(cmd):
-    """Run one shell command single-threaded (optionally pinned). Returns (rc, output)."""
-    full = ('taskset -c %s ' % CPUSET if CPUSET else '') + cmd
-    r = subprocess.run(full, shell=True, capture_output=True)
+def run(argv):
+    """Run one command as an argv list, single-threaded (optionally pinned)."""
+    full = (['taskset', '-c', CPUSET] if CPUSET else []) + [str(a) for a in argv]
+    r = subprocess.run(full, capture_output=True)
     return r.returncode, (r.stderr.decode('utf-8', 'replace') + r.stdout.decode('utf-8', 'replace'))
+
+
+def must(argv):
+    rc, out = run(argv)
+    if rc != 0:
+        raise RuntimeError('exit %d: %s' % (rc, ' '.join(str(a) for a in argv)) + ' | ' + out.strip()[-200:])
 
 
 def parse_pnm(path):
@@ -92,19 +104,7 @@ def pil_to_png(src, dst):
 
 
 def pil_from_png(src, dst, channels):
-    im = Image.open(src)
-    im.convert('RGB' if channels == 3 else 'L').save(dst)
-
-
-def png_baseline_enc(optipng):
-    def enc(src, dst):
-        tmp = dst + '.raw.png'
-        pil_to_png(src, tmp)
-        rc, out = run('%s -o2 -quiet -force -out %s %s' % (optipng, dst, tmp))
-        os.remove(tmp)
-        if rc != 0:
-            raise RuntimeError(out)
-    return enc
+    Image.open(src).convert('RGB' if channels == 3 else 'L').save(dst)
 
 
 def measure_startup():
@@ -112,7 +112,7 @@ def measure_startup():
     t = []
     for _ in range(25):
         t0 = time.time()
-        run('/bin/true')
+        run(['/bin/true'])
         t.append(time.time() - t0)
     t.sort()
     return t[len(t) // 2] * 1000.0
@@ -121,48 +121,34 @@ def measure_startup():
 # ----------------------------------------------------------------------------- codec table
 # mask: 0b11 = Gray8 + RGB8, 0b10 = RGB8 only, 0b01 = Gray8 only
 def build_codecs():
-    C = []
+    C, skipped = [], []
 
-    def add(name, mask, suffix, requires, enc, dec, note=''):
-        bins = [find_bin(b) for b in requires] if requires else []
-        if requires and not all(bins):
-            missing = [b for b, r in zip(requires, bins) if not r]
-            return None, '%s: binary not found (%s)' % (name, ', '.join(missing))
-        C.append(dict(name=name, mask=mask, suffix=suffix, enc=enc, dec=dec, note=note))
-        return True, None
-
-    skipped = []
+    def need(*names):
+        got = [find_bin(n) for n in names]
+        if not all(got):
+            return None, [n for n, g in zip(names, got) if not g]
+        return got, None
 
     # --- pyr53 (this lab's codec) ---
-    pyr53 = find_bin('pyr53')
-    if not pyr53:
+    [pyr53], miss = need('pyr53')
+    if miss:
         skipped.append('pyr53: binary not found')
     else:
-        def mk_pyr53(flags):
-            def enc(src, dst):
-                rc, out = run('%s enc %s %s %s' % (pyr53, flags, src, dst))
-                if rc != 0: raise RuntimeError(out)
-            def dec(src, dst):
-                rc, out = run('%s dec %s %s' % (pyr53, src, dst))
-                if rc != 0: raise RuntimeError(out)
-            return enc, dec
-        for label, flags in [('pyr53 -t 0', '-t 0'), ('pyr53 -s -t 0', '-s -t 0'),
-                             ('pyr53 -t 1024', '-t 1024')]:
-            e, d = mk_pyr53(flags)
-            C.append(dict(name=label, mask=0b11, suffix='.p53', enc=e, dec=d, note=''))
+        for label, flags in [('pyr53 -t 0', ['-t', '0']),
+                             ('pyr53 -s -t 0', ['-s', '-t', '0']),
+                             ('pyr53 -t 1024', ['-t', '1024'])]:
+            C.append(dict(name=label, mask=0b11, suffix='.p53', note='',
+                          enc=lambda s, d, f=flags: must([pyr53, 'enc'] + f + [s, d]),
+                          dec=lambda s, d: must([pyr53, 'dec', s, d])))
 
-    # --- PALIC-2 (.pln) ---
-    pal = find_bin('palic-2-linux-x86_64-v3')
-    if not pal:
+    # --- PALIC-2 (.pln): verified to handle both RGB8 and Gray8 ---
+    [palic], miss = need('palic-2-linux-x86_64-v3')
+    if miss:
         skipped.append('PALIC-2: binary not found')
     else:
-        def enc(src, dst):
-            rc, out = run('%s c %s %s' % (pal, src, dst))
-            if rc != 0: raise RuntimeError(out)
-        def dec(src, dst):
-            rc, out = run('%s d %s %s' % (pal, src, dst))
-            if rc != 0: raise RuntimeError(out)
-        C.append(dict(name='PALIC-2 .pln', mask=0b11, suffix='.pln', enc=enc, dec=dec, note=''))
+        C.append(dict(name='PALIC-2 .pln', mask=0b11, suffix='.pln', note='',
+                      enc=lambda s, d: must([palic, 'c', s, d]),
+                      dec=lambda s, d: must([palic, 'd', s, d])))
 
     # --- HALIC 0.7.2 and FAST (closed-source static AVX2 binaries) ---
     for label, en, de, sfx in [
@@ -170,96 +156,73 @@ def build_codecs():
          'HALIC_DECODE_0.7.2_ST_x64_avx2_Linux_Static', '.halic'),
         ('HALIC 0.7.2 FAST', 'HALIC_ENCODE_FAST_0.7.2_ST_x64_avx2_Linux_Static',
          'HALIC_DECODE_FAST_0.7.2_ST_x64_avx2_Linux_Static', '.halicf')]:
-        ebin, dbin = find_bin(en), find_bin(de)
-        if not (ebin and dbin):
-            skipped.append('%s: binary not found' % label)
+        (ebin, dbin), miss = need(en, de)
+        if miss:
+            skipped.append('%s: binary not found (%s)' % (label, ', '.join(miss)))
             continue
-
-        def mk(ebin, dbin):
-            def enc(src, dst):
-                rc, out = run('%s %s %s' % (ebin, src, dst))
-                if rc != 0: raise RuntimeError(out)
-            def dec(src, dst):
-                rc, out = run('%s %s %s' % (dbin, src, dst))
-                if rc != 0: raise RuntimeError(out)
-            return enc, dec
-        e, d = mk(ebin, dbin)
-        C.append(dict(name=label, mask=0b11, suffix=sfx, enc=e, dec=d,
-                      note='closed-source binary'))
+        C.append(dict(name=label, mask=0b11, suffix=sfx, note='closed-source binary',
+                      enc=lambda s, d, e=ebin: must([e, s, d]),
+                      dec=lambda s, d, e=dbin: must([e, s, d])))
 
     # --- OpenJPEG (J2K, reversible 5/3) ---
-    oj = find_bin('opj_compress'); ojd = find_bin('opj_decompress')
-    if not (oj and ojd):
-        skipped.append('OpenJPEG: opj_compress/opj_decompress not found')
+    (oj, ojd), miss = need('opj_compress', 'opj_decompress')
+    if miss:
+        skipped.append('OpenJPEG: %s not found' % ', '.join(miss))
     else:
-        def enc(src, dst):
-            rc, out = run('%s -i %s -o %s -threads 1' % (oj, src, dst))
-            if rc != 0: raise RuntimeError(out)
-        def dec(src, dst):
-            rc, out = run('%s -i %s -o %s -threads 1' % (ojd, src, dst))
-            if rc != 0: raise RuntimeError(out)
-        C.append(dict(name='OpenJPEG J2K 5/3', mask=0b11, suffix='.j2k', enc=enc, dec=dec, note=''))
+        C.append(dict(name='OpenJPEG J2K 5/3', mask=0b11, suffix='.j2k', note='',
+                      enc=lambda s, d: must([oj, '-i', s, '-o', d, '-threads', '1']),
+                      dec=lambda s, d: must([ojd, '-i', s, '-o', d, '-threads', '1'])))
 
     # --- OpenJPH (HTJ2K, reversible) ---
-    jph = find_bin('ojph_compress'); jphd = find_bin('ojph_expand')
-    if not (jph and jphd):
-        skipped.append('OpenJPH: ojph_compress/ojph_expand not found')
+    (jph, jphd), miss = need('ojph_compress', 'ojph_expand')
+    if miss:
+        skipped.append('OpenJPH: %s not found' % ', '.join(miss))
     else:
-        def enc(src, dst):
-            rc, out = run('%s -i %s -o %s -reversible true' % (jph, src, dst))
-            if rc != 0: raise RuntimeError(out)
-        def dec(src, dst):
-            rc, out = run('%s -i %s -o %s' % (jphd, src, dst))
-            if rc != 0: raise RuntimeError(out)
-        C.append(dict(name='OpenJPH HTJ2K', mask=0b11, suffix='.j2k', enc=enc, dec=dec, note=''))
+        C.append(dict(name='OpenJPH HTJ2K', mask=0b11, suffix='.j2k', note='',
+                      enc=lambda s, d: must([jph, '-i', s, '-o', d, '-reversible', 'true']),
+                      dec=lambda s, d: must([jphd, '-i', s, '-o', d])))
 
-    # --- WebP lossless ---
-    cw, dw = find_bin('cwebp'), find_bin('dwebp')
-    if not (cw and dw) or Image is None:
-        skipped.append('WebP: cwebp/dwebp or Pillow not found')
+    # --- WebP lossless (decode goes through PNG because dwebp -pgm emits raw YUV) ---
+    (cw, dw), miss = need('cwebp', 'dwebp')
+    if miss or Image is None:
+        skipped.append('WebP: %s not found%s' % (', '.join(miss) if miss else 'binaries',
+                                                 '' if Image else ' or Pillow missing'))
     else:
-        def enc(src, dst):
-            rc, out = run('%s -lossless -q 100 %s -o %s' % (cw, src, dst))
-            if rc != 0: raise RuntimeError(out)
-        def dec(src, dst):
-            png = dst + '.webp.png'
-            rc, out = run('%s %s -o %s' % (dw, src, png))
-            if rc != 0: raise RuntimeError(out)
-            pil_from_png(png, dst, DEC_CUR['ch'])
+        def webp_dec(s, d):
+            png = d + '.webp.png'
+            must([dw, s, '-o', png])
+            pil_from_png(png, d, DEC_CUR['ch'])
             os.remove(png)
-        C.append(dict(name='WebP lossless', mask=0b11, suffix='.webp', enc=enc, dec=dec, note=''))
+        C.append(dict(name='WebP lossless', mask=0b11, suffix='.webp', note='',
+                      enc=lambda s, d: must([cw, '-lossless', '-q', '100', s, '-o', d]),
+                      dec=webp_dec))
 
     # --- JPEG XL ---
-    cj, dj = find_bin('cjxl'), find_bin('djxl')
-    if not (cj and dj):
-        skipped.append('JPEG XL: cjxl/djxl not found')
+    (cj, dj), miss = need('cjxl', 'djxl')
+    if miss:
+        skipped.append('JPEG XL: %s not found' % ', '.join(miss))
     else:
-        def mk_cjxl(effort):
-            def enc(src, dst):
-                rc, out = run('%s %s %s -d 0 -e %d --num_threads=0 --quiet' % (cj, src, dst, effort))
-                if rc != 0: raise RuntimeError(out)
-            def dec(src, dst):
-                rc, out = run('%s %s %s --num_threads=0 --quiet' % (dj, src, dst))
-                if rc != 0: raise RuntimeError(out)
-            return enc, dec
         for effort in (1, 7):
-            e, d = mk_cjxl(effort)
-            C.append(dict(name='JPEG XL -e%d' % effort, mask=0b11, suffix='.jxl', enc=e, dec=d, note=''))
+            C.append(dict(name='JPEG XL -e%d' % effort, mask=0b11, suffix='.jxl', note='',
+                          enc=lambda s, d, e=effort: must([cj, s, d, '-d', '0', '-e', str(e),
+                                                           '--num_threads=0', '--quiet']),
+                          dec=lambda s, d: must([dj, s, d, '--num_threads=0', '--quiet'])))
 
     # --- PNG baseline: Pillow encode + optipng -o2 ---
-    opt = find_bin('optipng')
-    if not opt or Image is None:
+    [opt], miss = need('optipng')
+    if miss or Image is None:
         skipped.append('PNG baseline: optipng or Pillow not found')
     else:
-        def dec(src, dst):
-            pil_from_png(src, dst, DEC_CUR['ch'])
-        C.append(dict(name='PNG optipng -o2', mask=0b11, suffix='.png',
-                      enc=png_baseline_enc(opt), dec=dec, note='universal PNG baseline'))
+        def png_enc(s, d):
+            tmp = d + '.raw.png'
+            pil_to_png(s, tmp)
+            must([opt, '-o2', '-quiet', '-force', '-out', d, tmp])
+            os.remove(tmp)
+        C.append(dict(name='PNG optipng -o2', mask=0b11, suffix='.png', note='universal PNG baseline',
+                      enc=png_enc,
+                      dec=lambda s, d: pil_from_png(s, d, DEC_CUR['ch'])))
 
     return C, skipped
-
-
-DEC_CUR = {'ch': 3}        # channels of the image currently being decoded (for PNG/WebP)
 
 
 # ----------------------------------------------------------------------------- benchmark core
@@ -288,22 +251,20 @@ def bench_dataset(src_path, codecs, verify=True):
     rows = []
     for c in usable:
         dst_dir = tempfile.mkdtemp(prefix='bench_')
-        enc_bytes, enc_time, dec_time = 0, 0.0, 0.0
-        ok = 0
-        fails = []
-        err = None
+        enc_bytes, dec_time = 0, 0.0
+        ok, fails, err = 0, [], None
 
         t0 = time.time()
         preds = []
         for (full, fname, ch, w, h, nbytes) in files:
             DEC_CUR['ch'] = ch
-            out = os.path.join(dst_dir, os.path.splitext(fname)[0] + c['suffix'])
+            out = os.path.join(dst_dir, 'enc_' + os.path.splitext(fname)[0] + c['suffix'])
             preds.append((full, fname, ch, w, h, out))
             try:
                 c['enc'](full, out)
                 enc_bytes += os.path.getsize(out)
             except Exception as e:
-                err = 'encode failed on %s: %s' % (fname, str(e)[:120])
+                err = 'encode failed on %s: %s' % (fname, str(e)[:160])
                 break
         enc_time = time.time() - t0
 
@@ -323,70 +284,82 @@ def bench_dataset(src_path, codecs, verify=True):
                             fails.append(fname + ' (pixel mismatch)')
                     else:
                         ok += 1
-                    os.remove(dec_f)
                 except Exception as e:
                     fails.append(fname + ' (' + str(e).splitlines()[0][:80] + ')')
+                finally:
+                    if os.path.exists(dec_f):
+                        os.remove(dec_f)
             dec_time = time.time() - t1
 
         shutil.rmtree(dst_dir, ignore_errors=True)
-
         rows.append(dict(name=c['name'], note=c['note'], err=err, ok=ok, total=len(files),
                          nbytes=enc_bytes, enc_time=enc_time, dec_time=dec_time,
                          fails=fails, pixels=total_px, raw_bytes=total_by))
-
     return dict(files=len(files), total_px=total_px, total_by=total_by, rows=rows)
 
 
 def fmt_table(res, label):
     png = next((r for r in res['rows'] if r['name'].startswith('PNG') and r['err'] is None), None)
-    lines = []
-    lines.append('### %s' % label)
-    lines.append('')
-    lines.append('`%d files`, `%.1f Mpx`, `%.1f MB` of pixels, single thread.'
-                 % (res['files'], res['total_px'] / 1e6, res['total_by'] / 1e6))
-    lines.append('')
-    lines.append('| Codec | Bytes | bpp | vs PNG | enc s | enc MP/s | dec s | dec MP/s | ok/total |')
-    lines.append('|---|---:|---:|---:|---:|---:|---:|---:|---:|')
+    L = ['### %s' % label, '',
+         '`%d files`, `%.1f Mpx`, `%.1f MB` of pixels, single thread.' %
+         (res['files'], res['total_px'] / 1e6, res['total_by'] / 1e6), '',
+         '| Codec | Bytes | bpp | vs PNG | enc s | enc MP/s | dec s | dec MP/s | ok/total |',
+         '|---|---:|---:|---:|---:|---:|---:|---:|---:|']
     for r in res['rows']:
         if r['err']:
-            lines.append('| %s | — | — | — | — | — | — | — | 0/%d |' % (r['name'], r['total']))
+            L.append('| %s | — | — | — | — | — | — | — | 0/%d |' % (r['name'], r['total']))
             continue
         bpp = 8.0 * r['nbytes'] / r['pixels']
         vs = ('%+.1f%%' % (100.0 * (r['nbytes'] / png['nbytes'] - 1))) if png else '—'
         enc_mp = r['pixels'] / r['enc_time'] / 1e6 if r['enc_time'] > 0 else 0
         dec_mp = r['pixels'] / r['dec_time'] / 1e6 if r['dec_time'] > 0 else 0
         okc = '%d/%d%s' % (r['ok'], r['total'], '¹' if r['ok'] < r['total'] else '')
-        lines.append('| %s | %d | %.4f | %s | %.2f | %.1f | %.2f | %.1f | %s |'
-                     % (r['name'], r['nbytes'], bpp, vs, r['enc_time'], enc_mp,
-                        r['dec_time'], dec_mp, okc))
-    lines.append('')
+        L.append('| %s | %d | %.4f | %s | %.2f | %.1f | %.2f | %.1f | %s |'
+                 % (r['name'], r['nbytes'], bpp, vs, r['enc_time'], enc_mp,
+                    r['dec_time'], dec_mp, okc))
+    L.append('')
+    errs = [r for r in res['rows'] if r['err']]
+    if errs:
+        L.append('Errors:')
+        for r in errs:
+            L.append('  * **%s** — %s' % (r['name'], r['err']))
+        L.append('')
     bad = [r for r in res['rows'] if r['fails']]
     if bad:
-        lines.append('¹ decode/verify failures:')
+        L.append('¹ decode/verify failures:')
         for r in bad:
-            lines.append('  * **%s** — %d/%d failed: %s'
-                         % (r['name'], r['total'] - r['ok'], r['total'], ', '.join(r['fails'][:6])
-                            + (' …' if len(r['fails']) > 6 else '')))
-        lines.append('')
-    return '\n'.join(lines)
+            L.append('  * **%s** — %d/%d failed: %s'
+                     % (r['name'], r['total'] - r['ok'], r['total'], ', '.join(r['fails'][:6])
+                        + (' …' if len(r['fails']) > 6 else '')))
+        L.append('')
+    return '\n'.join(L)
 
 
 def main():
-    argv = [a for a in sys.argv[1:]]
-    md_path = None
-    verify = True
+    argv = sys.argv[1:]
+    md_path, only, verify = None, None, True
+    for flag, setter in (('--no-verify', None), ('--markdown', None), ('--only', None)):
+        pass
     if '--no-verify' in argv:
         argv.remove('--no-verify')
         verify = False
-    if '--markdown' in argv:
-        i = argv.index('--markdown')
-        md_path = argv[i + 1]
-        del argv[i:i + 2]
+    for flag in ('--markdown', '--only'):
+        if flag in argv:
+            i = argv.index(flag)
+            val = argv[i + 1]
+            del argv[i:i + 2]
+            if flag == '--markdown':
+                md_path = val
+            else:
+                only = val
     if not argv:
         print(__doc__)
         return 1
 
     codecs, skipped = build_codecs()
+    if only:
+        import re as _re
+        codecs = [c for c in codecs if _re.search(only, c['name'])]
     if not codecs:
         print('*** no codec binaries found (set BIN_DIR)')
         return 1
@@ -394,11 +367,10 @@ def main():
     print('codecs: %d active, single-thread%s' % (len(codecs), (', pinned to CPU %s' % CPUSET) if CPUSET else ''))
     for s in skipped:
         print('  skipped: %s' % s)
-    startup_ms = measure_startup()
-    print('process startup overhead: %.1f ms per CLI invocation (every image is one process)' % startup_ms)
+    print('process startup overhead: %.1f ms per CLI invocation (every image is one process)'
+          % measure_startup())
 
-    out_md = []
-    out_md.append('# Lossless image compression benchmark — measured results\n')
+    out_md = ['# Lossless image compression benchmark — measured results\n']
     for d in argv:
         label = os.path.basename(os.path.normpath(d))
         print('\n=== %s ===' % d)
