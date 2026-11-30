@@ -142,24 +142,26 @@ process startup overhead measured at **0.5 ms** per CLI invocation.
 
 ### CLIC 2021 — 585 images, RGB8, 1363.9 Mpx, 4091.8 MB
 
-This is the set the upstream README calls **CLIC2021** (CLIC 2020 professional train,
-`professional_train_2020_p6`, 585 images, 4.09 GB of PPM). Full `ok/total` verification.
+The set the upstream README calls **CLIC2021** (CLIC 2020 professional train,
+`professional_train_2020_p6`, 585 images, 4.09 GB of PPM). Every row verified pixel-exact
+(**585/585** for all 12 codecs).
 
-`585 files`, `1363.9 Mpx`, `4091.8 MB` of pixels, single thread. PNG baseline (optipng -o2) row is appended below.
+`585 files`, `1363.9 Mpx`, `4091.8 MB` of pixels, single thread, `taskset`-pinned, warm cache.
 
 | Codec | Bytes | bpp | vs PNG | vs J2K | enc s | enc MP/s | dec s | dec MP/s | ok/total |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| pyr53 -t 0 | 1451438299 | 8.5132 | — | -1.42% | 8.85 | 154.1 | 7.06 | 193.3 | 585/585 |
-| pyr53 -s -t 0 | 1444615807 | 8.4732 | — | -1.88% | 9.16 | 148.9 | 8.04 | 169.6 | 585/585 |
-| pyr53 -t 1024 | 1452934449 | 8.5220 | — | -1.32% | 9.04 | 150.8 | 7.49 | 182.1 | 585/585 |
-| PALIC-2 .pln | 1471694037 | 8.6320 | — | -0.04% | 8.80 | 155.0 | 9.23 | 147.8 | 585/585 |
-| HALIC 0.7.2 | 1473482676 | 8.6425 | — | +0.08% | 7.63 | 178.8 | 15.68 | 87.0 | 585/585 |
-| HALIC 0.7.2 FAST | 1537725512 | 9.0193 | — | +4.44% | 5.60 | 243.7 | 15.48 | 88.1 | 585/585 |
-| OpenJPEG J2K 5/3 | 1472322726 | 8.6357 | — | +0.00% | 228.90 | 6.0 | 196.67 | 6.9 | 585/585 |
-| OpenJPH HTJ2K | 1579715893 | 9.2656 | — | +7.29% | 22.47 | 60.7 | 11.83 | 115.3 | 585/585 |
-| WebP lossless | 1485361628 | 8.7122 | — | +0.89% | 563.05 | 2.4 | 257.78 | 5.3 | 585/585 |
-| JPEG XL -e1 | 1654046545 | 9.7016 | — | +12.34% | 5.93 | 230.0 | 23.65 | 57.7 | 585/585 |
-| JPEG XL -e7 | 1343487884 | 7.8800 | — | -8.75% | 712.32 | 1.9 | 141.31 | 9.7 | 585/585 |
+| JPEG XL -e7 | 1343487884 | 7.8800 | -29.8% | -8.75% | 712.32 | 1.9 | 141.31 | 9.7 | 585/585 |
+| pyr53 -s -t 0 | 1444615807 | 8.4732 | -24.5% | -1.88% | 9.16 | 148.9 | 8.04 | 169.6 | 585/585 |
+| pyr53 -t 0 | 1451438299 | 8.5132 | -24.2% | -1.42% | 8.85 | 154.1 | 7.06 | 193.3 | 585/585 |
+| pyr53 -t 1024 | 1452934449 | 8.5220 | -24.1% | -1.32% | 9.04 | 150.8 | 7.49 | 182.1 | 585/585 |
+| PALIC-2 .pln | 1471694037 | 8.6320 | -23.1% | -0.04% | 8.80 | 155.0 | 9.23 | 147.8 | 585/585 |
+| OpenJPEG J2K 5/3 | 1472322726 | 8.6357 | -23.1% | +0.00% | 228.90 | 6.0 | 196.67 | 6.9 | 585/585 |
+| HALIC 0.7.2 | 1473482676 | 8.6425 | -23.0% | +0.08% | 7.63 | 178.8 | 15.68 | 87.0 | 585/585 |
+| WebP lossless | 1485361628 | 8.7122 | -22.4% | +0.89% | 563.05 | 2.4 | 257.78 | 5.3 | 585/585 |
+| HALIC 0.7.2 FAST | 1537725512 | 9.0193 | -19.7% | +4.44% | 5.60 | 243.7 | 15.48 | 88.1 | 585/585 |
+| OpenJPH HTJ2K | 1579715893 | 9.2656 | -17.5% | +7.29% | 22.47 | 60.7 | 11.83 | 115.3 | 585/585 |
+| JPEG XL -e1 | 1654046545 | 9.7016 | -13.6% | +12.34% | 5.93 | 230.0 | 23.65 | 57.7 | 585/585 |
+| PNG optipng -o2 | 1914067253 | 11.2267 | +0.0% | +30.00% | 2423.58 | 0.6 | 18.58 | 73.4 | 585/585 |
 
 ### Kodak — 24 images, RGB8, 9.4 Mpx, 28.3 MB
 
@@ -222,6 +224,9 @@ aborting the run.
 
 ### Reading the numbers
 
+* **On the full CLIC 2021 set (585 images)** `pyr53 -t 0` lands 1.42% under OpenJPEG J2K and
+  24.2% under PNG while decoding at 193 MP/s — **28x the J2K decoder**. Only JPEG XL -e7 is
+  smaller (-7.4% vs pyr53) and it needs 712 s to encode what pyr53 does in 8.9 s.
 * **On RGB photos** `pyr53` is the best *practical* encoder: 2.4% smaller than PALIC-2 and
   2.9% smaller than HALIC at 111–154 MP/s encode and 130–184 MP/s decode — an order of
   magnitude faster than WebP, JPEG XL or J2K at comparable or better density. Only
