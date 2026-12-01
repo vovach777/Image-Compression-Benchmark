@@ -142,6 +142,10 @@ process startup overhead measured at **0.5 ms** per CLI invocation.
 
 ### CLIC 2021 — 585 images, RGB8, 1363.9 Mpx, 4091.8 MB
 
+![CLIC 2021 lossless benchmark](plot/CLIC2021.png)
+
+*Plot generated from `results/2026-11-30_clic2021_585_ryzen9900x.md` via `python3 plot/plot_results.py`.*
+
 The set the upstream README calls **CLIC2021** (CLIC 2020 professional train,
 `professional_train_2020_p6`, 585 images, 4.09 GB of PPM). Every row verified pixel-exact
 (**585/585** for all 12 codecs).
