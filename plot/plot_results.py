@@ -29,6 +29,7 @@ FAMILIES = [
     ("OpenJPH HTJ2K",{"color": "#B5A800", "marker": "s", "ms": 8.5, "ls": "--", "lw": 1.2, "zorder": 4}),
     ("WebP lossless",{"color": "#00B0C4", "marker": "v", "ms": 9.0, "ls": "--", "lw": 1.2, "zorder": 4}),
     ("PNG optipng",  {"color": "#EE1111", "marker": "D", "ms": 8.5, "ls": "--", "lw": 1.2, "zorder": 4}),
+    ("fNBLI",        {"color": "#E86A00", "marker": "X", "ms": 9.0, "ls": "--", "lw": 1.2, "zorder": 5}),
 ]
 
 
@@ -50,6 +51,8 @@ def classify_family(codec_name: str) -> str:
         return "WebP lossless"
     if low.startswith("png"):
         return "PNG optipng"
+    if low.startswith("fnbli"):
+        return "fNBLI"
     return codec_name
 
 
@@ -165,6 +168,7 @@ def draw_plot(title: str, rows, out_path: Path):
         "JPEG XL -e1":      (9,    4, "left",  "bottom"),
         "JPEG XL -e7":      (0,  -14, "center","top"),
         "PNG optipng -o2":  (-10, -2, "right", "center"),
+        "fNBLI 0.4":        (10,  -3, "left",  "center"),
     }
     dec_offsets = {
         "pyr53 -s -t 0":    (6,  -13, "left",  "top"),
@@ -179,6 +183,7 @@ def draw_plot(title: str, rows, out_path: Path):
         "JPEG XL -e1":      (9,    3, "left",  "center"),
         "JPEG XL -e7":      (0,  -14, "center","top"),
         "PNG optipng -o2":  (9,    0, "left",  "center"),
+        "fNBLI 0.4":        (10,  -3, "left",  "center"),
     }
 
     panels = [

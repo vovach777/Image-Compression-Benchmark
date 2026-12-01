@@ -150,6 +150,16 @@ def build_codecs():
                       enc=lambda s, d: must([palic, 'c', s, d]),
                       dec=lambda s, d: must([palic, 'd', s, d])))
 
+    # --- fNBLI (WangXuan95, official release binary, v0.4, AVX2) ---
+    [fnbli], miss = need('fNBLI-linux-x86_64-avx2')
+    if miss:
+        skipped.append('fNBLI: binary not found')
+    else:
+        C.append(dict(name='fNBLI 0.4', mask=0b11, suffix='.fnbli',
+                      note='official release binary',
+                      enc=lambda s, d: must([fnbli, s, '-o', d]),
+                      dec=lambda s, d: must([fnbli, s, '-o', d])))
+
     # --- HALIC 0.7.2 and FAST (closed-source static AVX2 binaries) ---
     for label, en, de, sfx in [
         ('HALIC 0.7.2', 'HALIC_ENCODE_0.7.2_ST_x64_avx2_Linux_Static',

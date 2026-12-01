@@ -26,8 +26,8 @@ All formats are **strictly lossless**. Every decoded image is compared to its so
 
 ## Codec roster
 
-`0b11` = Gray8 + RGB8, `0b10` = RGB8 only. `pyr53` and HALIC handle both, and PALIC-2 was
-verified to handle Gray8 too.
+`0b11` = Gray8 + RGB8, `0b10` = RGB8 only. `pyr53`, HALIC and `fNBLI` handle both, and
+PALIC-2 was verified to handle Gray8 too.
 
 | Codec | Flags as measured | Version | Notes |
 |---|---|---|---|
@@ -35,6 +35,7 @@ verified to handle Gray8 too.
 | `pyr53 -s -t 0` | `pyr53 enc -s -t 0` | same | strong mode (FSE tableLog ≤ 12) |
 | `pyr53 -t 1024` | `pyr53 enc -t 1024` | same | tiled, random access |
 | `PALIC-2 .pln` | `palic-2-linux-x86_64-v3 c` / `d` | v2.0 | FSE tables built per tile and stored in the file |
+| `fNBLI 0.4` | `fNBLI-linux-x86_64-avx2 <in> -o <out>` | v0.4 (202409) | official release binary, **AVX2 required** (no fallback), no `-x` (CRC off) |
 | `HALIC 0.7.2` | `HALIC_ENCODE_…` / `HALIC_DECODE_…` | 0.7.2 ST x64 AVX2 | **closed-source binary**, not redistributed here |
 | `HALIC 0.7.2 FAST` | `…_FAST_…` | 0.7.2 | same, faster and slightly larger |
 | `OpenJPEG J2K 5/3` | `opj_compress -threads 1` | 2.4.0 | reversible 5/3, lossless |
@@ -48,8 +49,8 @@ Dropped on purpose: QOI, `optipng -o5`, `ZPNG -19` (too slow / uninteresting), p
 (its static tables were trained on CLIC train, so it is not a fair competitor there) and
 all Windows-only `.exe` entries.
 
-Not included: **fNBLI** (only Windows binaries exist), **JPEG-LS** (CharLS on Linux builds
-only a library, the CLI app is no longer shipped), legacy JPEG-family codecs.
+Not included: **JPEG-LS** (CharLS on Linux builds only a library, the CLI app is no longer
+shipped), legacy JPEG-family codecs.
 
 ---
 
@@ -76,6 +77,9 @@ git clone https://github.com/vovach777/pyr53 && cd pyr53 && make -j         # -O
 
 # PALIC-2 (prebuilt, x86-64 v3)
 curl -LO https://raw.githubusercontent.com/vovach777/clic-palic2/main/codec/bin/palic-2-linux-x86_64-v3
+
+# fNBLI 0.4 (official release asset, AVX2 build)
+curl -LO https://github.com/WangXuan95/fNBLI/releases/download/lab-2026-12-01/fNBLI-linux-x86_64-avx2
 
 # HALIC 0.7.2 - closed source, obtain the Linux static binaries separately:
 #   HALIC_{ENCODE,DECODE}[_FAST]_0.7.2_ST_x64_avx2_Linux_Static
@@ -157,6 +161,7 @@ Compressed sizes are byte-identical to the earlier gcc-built runs; only the timi
 
 | Codec | Bytes | bpp | vs PNG | vs J2K | enc s | enc MP/s | dec s | dec MP/s | ok/total |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| fNBLI 0.4 | 1337587020 | 7.8454 | -30.1% | -9.15% | 16.03 | 85.1 | 15.50 | 88.0 | 585/585 |
 | JPEG XL -e7 | 1343487884 | 7.8800 | -29.8% | -8.75% | 712.32 | 1.9 | 141.31 | 9.7 | 585/585 |
 | pyr53 -s -t 0 | 1444615807 | 8.4732 | -24.5% | -1.88% | 9.00 | 151.6 | 7.77 | 175.6 | 585/585 |
 | pyr53 -t 0 | 1451438299 | 8.5132 | -24.2% | -1.42% | 8.65 | 157.6 | 6.61 | 206.4 | 585/585 |
@@ -181,6 +186,7 @@ Compressed sizes are byte-identical to the earlier gcc-built runs; only the timi
 | PALIC-2 .pln | 11641174 | 9.8683 | -25.7% | 0.07 | 127.8 | 0.07 | 130.9 | 24/24 |
 | HALIC 0.7.2 | 11913726 | 10.0994 | -24.0% | 0.07 | 127.5 | 0.13 | 74.6 | 24/24 |
 | HALIC 0.7.2 FAST | 12180926 | 10.3259 | -22.3% | 0.06 | 155.2 | 0.12 | 75.7 | 24/24 |
+| fNBLI 0.4 | 10822082 | 9.1740 | -30.9% | 0.12 | 76.7 | 0.12 | 77.2 | 24/24 |
 | OpenJPEG J2K 5/3 | 11294468 | 9.5744 | -27.9% | 1.70 | 5.6 | 1.47 | 6.4 | 24/24 |
 | OpenJPH HTJ2K | 12420370 | 10.5289 | -20.7% | 0.20 | 47.1 | 0.12 | 80.9 | 24/24 |
 | WebP lossless | 11286518 | 9.5677 | -28.0% | 11.87 | 0.8 | 1.97 | 4.8 | 24/24 |
@@ -199,6 +205,7 @@ Compressed sizes are byte-identical to the earlier gcc-built runs; only the timi
 | PALIC-2 .pln | 5281365 | 4.4771 | -3.6% | 0.03 | 299.1 | 0.03 | 282.5 | 24/24 |
 | HALIC 0.7.2 | 5459995 | 4.6285 | -0.3% | 0.03 | 281.1 | 0.05 | 172.3 | 24/24 |
 | HALIC 0.7.2 FAST | 5496747 | 4.6597 | +0.3% | 0.03 | 294.0 | 0.06 | 161.4 | 24/24 |
+| fNBLI 0.4 | 5007374 | 4.2448 | -8.6% | 0.05 | 186.3 | 0.05 | 192.0 | 24/24 |
 | OpenJPEG J2K 5/3 | 5263826 | 4.4622 | -3.9% | 0.75 | 12.5 | 0.65 | 14.5 | 24/24 |
 | OpenJPH HTJ2K | 5620667 | 4.7647 | +2.6% | 0.10 | 96.1 | 0.07 | 142.0 | 24/24 |
 | WebP lossless | 5202612 | 4.4103 | -5.0% | 3.01 | 3.1 | 1.34 | 7.1 | 24/24 |
@@ -221,6 +228,7 @@ Compressed sizes are byte-identical to the earlier gcc-built runs; only the timi
 | OpenJPH HTJ2K | 107851533 | 9.4346 | -17.4% | 1.55 | 59.0 | 0.82 | 111.1 | 41/41 |
 | WebP lossless | 100687492 | 8.8079 | -22.9% | 37.30 | 2.5 | 18.77 | 4.9 | 41/41 |
 | JPEG XL -e1 | 113251585 | 9.9070 | -13.3% | 0.41 | 221.9 | 1.66 | 55.1 | 41/41 |
+| fNBLI 0.4 | 91647078 | 8.0171 | -29.8% | 1.08 | 84.8 | 1.05 | 87.2 | 41/41 |
 | JPEG XL -e7 | 91842620 | 8.0342 | -29.7% | 47.98 | 1.9 | 9.67 | 9.5 | 41/41 |
 | PNG optipng -o2 | 130619557 | 11.4263 | +0.0% | 167.56 | 0.5 | 1.36 | 67.4 | 41/41 |
 
