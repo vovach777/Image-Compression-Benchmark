@@ -74,9 +74,18 @@ def short_label(codec_name: str) -> str:
     return repl.get(codec_name, codec_name)
 
 
-def parse_markdown_table(md_path: Path):
-    """Parse first Markdown benchmark table with Bytes, enc s, dec s columns."""
+def parse_markdown_table(md_path: Path, section: str | None = None):
+    """Parse the first Markdown benchmark table (or the one under `### <section>`)."""
     text = md_path.read_text(encoding="utf-8")
+    if section:
+        chunks = re.split(r"(?m)^### ", text)
+        for chunk in chunks[1:]:
+            head = chunk.splitlines()[0].strip() if chunk.splitlines() else ""
+            if head.lower().startswith(section.lower()):
+                text = "### " + chunk
+                break
+        else:
+            raise SystemExit(f"Section {section!r} not found in {md_path}")
     title = ""
     rows = []
     headers = None
@@ -145,17 +154,8 @@ def power_of_two_ticks(vmin: float, vmax: float):
     return ticks
 
 
-def draw_plot(title: str, rows, out_path: Path):
-    fig, axes = plt.subplots(1, 2, figsize=(15.0, 8.2), sharey=True)
-
-    # Group rows by family
-    grouped = {}
-    for r in rows:
-        fam = classify_family(r["codec"])
-        grouped.setdefault(fam, []).append(r)
-
-    # Per-point label offsets (dx, dy in points, ha, va) tuned to avoid overlap on CLIC2021
-    enc_offsets = {
+# Label offset tables (dx, dy in points, ha, va), one set per dataset shape.
+CLIC_ENC_OFFSETS = {
         "pyr53 -s -t 0":    (10, -10, "left",  "top"),
         "pyr53 -t 0":       (11,  -1, "left",  "center"),
         "pyr53 -t 1024":    (11,   8, "left",  "bottom"),
@@ -169,8 +169,8 @@ def draw_plot(title: str, rows, out_path: Path):
         "JPEG XL -e7":      (0,  -14, "center","top"),
         "PNG optipng -o2":  (-10, -2, "right", "center"),
         "fNBLI 0.4":        (10,  -3, "left",  "center"),
-    }
-    dec_offsets = {
+}
+CLIC_DEC_OFFSETS = {
         "pyr53 -s -t 0":    (6,  -13, "left",  "top"),
         "pyr53 -t 0":       (-10,  0, "right", "center"),
         "pyr53 -t 1024":    (-4,  13, "right", "bottom"),
@@ -184,7 +184,53 @@ def draw_plot(title: str, rows, out_path: Path):
         "JPEG XL -e7":      (0,  -14, "center","top"),
         "PNG optipng -o2":  (9,    0, "left",  "center"),
         "fNBLI 0.4":        (10,  -3, "left",  "center"),
-    }
+}
+GRAY_ENC_OFFSETS = {
+    "pyr53 -s -t 0":    (10,  -9, "left",  "top"),
+    "pyr53 -t 0":       (11,   2, "left",  "center"),
+    "pyr53 -t 1024":    (-4,  13, "right", "bottom"),
+    "PALIC-2 .pln":     (-9,  -2, "right", "center"),
+    "HALIC 0.7.2":      (-9,  -7, "right", "top"),
+    "HALIC 0.7.2 FAST": (-9,   7, "right", "bottom"),
+    "OpenJPEG J2K 5/3": (-9,  -8, "right", "top"),
+    "OpenJPH HTJ2K":    (9,    2, "left",  "center"),
+    "WebP lossless":    (0,   11, "center","bottom"),
+    "JPEG XL -e1":      (9,    3, "left",  "center"),
+    "JPEG XL -e7":      (0,  -13, "center","top"),
+    "PNG optipng -o2":  (0,   11, "center","bottom"),
+    "fNBLI 0.4":        (10,   0, "left",  "center"),
+}
+GRAY_DEC_OFFSETS = {
+    "pyr53 -s -t 0":    (10, -10, "left",  "top"),
+    "pyr53 -t 0":       (11,   3, "left",  "center"),
+    "pyr53 -t 1024":    (-4,  13, "right", "bottom"),
+    "PALIC-2 .pln":     (-9,   0, "right", "center"),
+    "HALIC 0.7.2":      (-9,  -9, "right", "top"),
+    "HALIC 0.7.2 FAST": (13,  15, "left",  "bottom"),
+    "OpenJPEG J2K 5/3": (-9,   0, "right", "center"),
+    "OpenJPH HTJ2K":    (9,    2, "left",  "center"),
+    "WebP lossless":    (0,   11, "center","bottom"),
+    "JPEG XL -e1":      (9,    3, "left",  "center"),
+    "JPEG XL -e7":      (0,  -13, "center","top"),
+    "PNG optipng -o2":  (16,  -13, "left",  "top"),
+    "fNBLI 0.4":        (10,   0, "left",  "center"),
+}
+OFFSET_SETS = {"clic": (CLIC_ENC_OFFSETS, CLIC_DEC_OFFSETS),
+               "gray": (GRAY_ENC_OFFSETS, GRAY_DEC_OFFSETS)}
+
+
+def draw_plot(title: str, rows, out_path: Path, footnote: str = "",
+              offsets_set: str = "clic", legend_outside: bool = False):
+    fig, axes = plt.subplots(1, 2, figsize=(15.0, 8.2), sharey=True)
+
+    # Group rows by family
+    grouped = {}
+    for r in rows:
+        fam = classify_family(r["codec"])
+        grouped.setdefault(fam, []).append(r)
+
+    # Per-point label offsets (dx, dy in points, ha, va) tuned per dataset
+    enc_offsets, dec_offsets = OFFSET_SETS.get(offsets_set, OFFSET_SETS["clic"])
 
     panels = [
         (axes[0], "enc_s", "Compression time (s)",   enc_offsets, "center right", 0.58, 1.65),
@@ -192,8 +238,12 @@ def draw_plot(title: str, rows, out_path: Path):
     ]
 
     all_sizes = [r["size_mb"] for r in rows]
-    ymin = min(all_sizes) - 45
-    ymax = max(all_sizes) + 45
+    span = max(all_sizes) - min(all_sizes)
+    pad = max(span * 0.22, 0.04 * max(all_sizes))
+    ymin = min(all_sizes) - pad
+    ymax = max(all_sizes) + pad
+    if ymin < 0:
+        ymin = 0.0
 
     for ax, xkey, xlabel, offsets, leg_loc, xpad_l, xpad_r in panels:
         xs_all = [r[xkey] for r in rows]
@@ -244,14 +294,29 @@ def draw_plot(title: str, rows, out_path: Path):
         ax.set_xlabel(xlabel, fontsize=14, labelpad=6)
         ax.grid(True, which="major", color="#BBBBBB", linewidth=0.75)
         ax.tick_params(axis="both", labelsize=12)
-        ax.legend(loc=leg_loc, fontsize=9.5, frameon=True, framealpha=0.92, edgecolor="#CCCCCC")
+        if not legend_outside:
+            ax.legend(loc=leg_loc, fontsize=9.5, frameon=True, framealpha=0.92, edgecolor="#CCCCCC")
 
     axes[0].set_ylabel("Compressed Size (MB)", fontsize=14, labelpad=6)
     axes[1].tick_params(axis="y", labelleft=True)
 
     suptitle = title if title else "Lossless Image Compression Benchmark"
     fig.suptitle(f"{suptitle}  (← faster, ↓ smaller)", fontsize=14, fontweight="bold", y=0.98)
-    fig.tight_layout(rect=[0, 0, 1, 0.955], w_pad=2.2)
+    if legend_outside:
+        handles, labels = axes[1].get_legend_handles_labels()
+        fig.legend(handles, labels, loc="lower center", bbox_to_anchor=(0.5, 0.006),
+                   ncol=7, fontsize=9.5, frameon=True, framealpha=0.92, edgecolor="#CCCCCC")
+
+    if footnote and legend_outside:
+        fig.text(0.5, 0.098, footnote, ha="center", va="bottom", fontsize=8.6,
+                 color="#555555", wrap=True)
+        fig.tight_layout(rect=[0, 0.135, 1, 0.945], w_pad=2.2)
+    elif footnote:
+        fig.text(0.5, 0.010, footnote, ha="center", va="bottom", fontsize=8.6,
+                 color="#555555", wrap=True)
+        fig.tight_layout(rect=[0, 0.062, 1, 0.955], w_pad=2.2)
+    else:
+        fig.tight_layout(rect=[0, 0, 1, 0.955], w_pad=2.2)
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out_path, dpi=150)
@@ -269,12 +334,21 @@ def main():
                     help="Output PNG path")
     ap.add_argument("--title", "-t", type=str, default="",
                     help="Optional custom plot title")
+    ap.add_argument("--footnote", "-f", type=str, default="",
+                    help="Optional footnote line drawn under the panels")
+    ap.add_argument("--offsets", type=str, default="clic",
+                    help="Label offset set: clic | gray | none")
+    ap.add_argument("--legend-outside", action="store_true",
+                    help="Draw one shared legend under the panels instead of per-axes legends")
+    ap.add_argument("--section", "-s", type=str, default="",
+                    help="Pick the table under this '### heading' (for multi-dataset files)")
     args = ap.parse_args()
 
-    title, rows = parse_markdown_table(args.input)
+    title, rows = parse_markdown_table(args.input, args.section or None)
     if not rows:
         raise SystemExit(f"No benchmark rows parsed from {args.input}")
-    draw_plot(args.title or title, rows, args.output)
+    draw_plot(args.title or title, rows, args.output, args.footnote,
+              args.offsets, args.legend_outside)
 
 
 if __name__ == "__main__":

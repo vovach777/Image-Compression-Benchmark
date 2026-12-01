@@ -140,7 +140,8 @@ same files:
 
 ## Measured results
 
-Machine: **AMD Ryzen 9 9900X**, Ubuntu 22.04, g++ 12.3.0, Python 3.10 / Pillow 9.0.1.
+Machine: **AMD Ryzen 9 9900X**, Ubuntu 22.04, g++ 12.3.0 (**clang++ 21.1.8** for `pyr53`
+and `PALIC-2`), Python 3.10 / Pillow 9.0.1, matplotlib 3.10.9.
 Every codec was pinned to **one core** (`taskset -c 5`, `nice -n 19`), warm page cache;
 process startup overhead measured at **0.5 ms** per CLI invocation.
 
@@ -148,7 +149,16 @@ process startup overhead measured at **0.5 ms** per CLI invocation.
 
 ![CLIC 2021 lossless benchmark](plot/CLIC2021.png)
 
-*Plot generated from `results/2026-11-30_clic2021_585_ryzen9900x.md` via `python3 plot/plot_results.py`.*
+*Footnote to the plot: 585 images of CLIC 2020 Professional Train (`P6`), 4.09 GB of pixels,
+single thread (`taskset -c 5`, `nice -n 19`), warm cache, every row verified pixel-exact
+(`585/585`). `pyr53` / `PALIC-2` are this lab's codecs, built with **clang++ 21.1.8**
+(`pyr53` `-O3 -march=native` @ `59f9026`); `fNBLI` is the official **v0.4 AVX2 release binary**
+(CRC off). Numbers from `results/2026-11-30_clic2021_585_ryzen9900x.md`.*
+
+```sh
+python3 plot/plot_results.py -i results/2026-11-30_clic2021_585_ryzen9900x.md \
+    -o plot/CLIC2021.png -t 'CLIC 2021 — 585 images, RGB8'
+```
 
 The set the upstream README calls **CLIC2021** (CLIC 2020 professional train,
 `professional_train_2020_p6`, 585 images, 4.09 GB of PPM). Every row verified pixel-exact
@@ -195,6 +205,19 @@ Compressed sizes are byte-identical to the earlier gcc-built runs; only the timi
 | PNG optipng -o2 | 15666867 | 13.2810 | +0.0% | 13.57 | 0.7 | 0.15 | 61.5 | 24/24 |
 
 ### Kodak — 24 images, Gray8, 9.4 Mpx, 9.4 MB
+
+![Kodak Gray8 lossless benchmark](plot/Kodak_gray.png)
+
+*Footnote to the plot: Kodak 24 images converted to **Gray8** (`P5`), 9.4 Mpx, single thread
+(`taskset -c 5`), warm cache, every row verified pixel-exact (`24/24`). `pyr53` / `PALIC-2`
+are this lab's codecs, built with **clang++ 21.1.8**; `fNBLI` is the official **v0.4 AVX2
+release binary**. Numbers from `results/2026-11-30_linux-x86_64_ryzen9900x.md` (`kodak_gray`).*
+
+```sh
+python3 plot/plot_results.py -i results/2026-11-30_linux-x86_64_ryzen9900x.md \
+    --section kodak_gray --offsets gray --legend-outside \
+    -o plot/Kodak_gray.png -t 'Kodak — 24 images, Gray8'
+```
 
 
 | Codec | Bytes | bpp | vs PNG | enc s | enc MP/s | dec s | dec MP/s | ok/total |
