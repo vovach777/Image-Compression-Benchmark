@@ -9,6 +9,9 @@ All formats are **strictly lossless**. Every decoded image is compared to its so
 **pixel by pixel** (PNM parse, `pixels_in == pixels_out`), so every row reports an honest
 `ok/total` count.
 
+- **Codecs**: 13 rows from 9 formats — see [**Format List**](#FormatList) for spec, author,
+  licence and Gray8/RGB8 support of each one (`pyr53` and `PALIC-2` are this lab's codecs).
+
 ---
 
 ## What this fork changes
@@ -278,6 +281,34 @@ aborting the run.
   process start is ~15% of the measured encode time for the fast codecs — compare MP/s on the
   41-image CLIC set, not on Kodak. Numbers are warm-cache; a cold-cache CLI decode is
   dominated by page faults (the hugepages finding in `pyr53`'s history) and is 30–40% slower.
+
+---
+
+## <span id="FormatList">Format List</span>
+
+What each row of the results tables actually is. Upstream keys codecs off `./codec/<NAME>/`;
+here every binary is resolved from `BIN_DIR` first, then `PATH`, and **no binaries are committed**
+(see [Getting the binaries](#getting-the-binaries)). `✅` / `❌` = supported / not supported.
+
+| Name | Spec / Author | in this benchmark | open source? | Gray8? | RGB8? |
+| :--- | :---: | :--- | :---: | :---: | :---: |
+| [**pyr53**](https://github.com/vovach777/pyr53) | **this lab** (vovach777), MIT | `pyr53` — built from source, `-O3 -march=native` (clang++ 21.1.8) | ✅ | ✅ | ✅ |
+| [**PALIC-2**](https://github.com/vovach777/clic-palic2) v2.0 | **this lab** (vovach777) | `palic-2-linux-x86_64-v3` (`-march=x86-64-v3`, static) | ✅ | ✅ | ✅ |
+| [**fNBLI**](https://github.com/WangXuan95/NBLI) v0.4 | [X.Wang](https://github.com/WangXuan95) | `fNBLI-linux-x86_64-avx2` — official release asset *(1)* | ❌ | ✅ | ✅ |
+| [**HALIC**](https://github.com/Hakan-Abbas/HALIC-High-Availability-Lossless-Image-Compression-/releases/tag/0.7.2) 0.7.2 | [Hakan Abbas](https://github.com/Hakan-Abbas) | `HALIC_{ENCODE,DECODE}[_FAST]_0.7.2_ST_x64_avx2_Linux_Static` *(2)* | ❌ | ✅ | ✅ |
+| [**OpenJPEG J2K**](https://github.com/uclouvain/openjpeg) 2.4.0 | ISO/IEC 15444-1 | `opj_compress` / `opj_decompress -threads 1` | ✅ | ✅ | ✅ |
+| [**OpenJPH HTJ2K**](https://github.com/aous72/OpenJPH) | ISO/IEC 15444-15 | `ojph_compress` / `ojph_expand` | ✅ | ✅ | ✅ |
+| [**WebP**](https://developers.google.com/speed/webp/docs/riff_container) lossless | Google | `cwebp -lossless -q 100` / `dwebp` | ✅ | ✅ | ✅ |
+| [**JPEG XL**](https://github.com/libjxl/libjxl) -e1 / -e7 | ISO/IEC 18181 | `cjxl -d 0` / `djxl`, `--num_threads=0` | ✅ | ✅ | ✅ |
+| [**PNG**](https://optipng.sourceforge.net/) (optipng -o2) | [RFC 2083](https://www.rfc-editor.org/rfc/rfc2083.html) | Pillow `save(PNG)` + `optipng -o2`, decoded via Pillow | ✅ | ✅ | ✅ |
+
+> *(1)*: fNBLI is distributed as a binary only (its source is not published) and it **requires AVX2** —
+> on a CPU without AVX2 it dies with `illegal instruction` rather than a clean error.
+> *(2)*: HALIC ships closed-source static AVX2 binaries; obtain them separately, they are not redistributed here.
+
+Not benchmarked here: **JPEG-LS** (CharLS on Linux builds only a library), legacy JPEG-family
+codecs, and the Windows-only `.exe` entries of upstream (`EMMA`, `BMF`, `Gralic`, `LEA`, `FLIC`,
+`QLIC2`, `QIC`, `BIM`, `KVICK`, `PGLZ`, `agiannis_image`, `CALIC`, `MRP`, `QOI`, `QOIR`, `ZPNG`).
 
 ---
 
