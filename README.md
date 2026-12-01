@@ -38,7 +38,7 @@ PALIC-2 was verified to handle Gray8 too.
 | `pyr53 -s -t 0` | `pyr53 enc -s -t 0` | same | strong mode (FSE tableLog ≤ 12) |
 | `pyr53 -t 1024` | `pyr53 enc -t 1024` | same | tiled, random access |
 | `PALIC-2 .pln` | `palic-2-linux-x86_64-v3 c` / `d` | v2.0 | FSE tables built per tile and stored in the file |
-| `fNBLI 0.4` | `fNBLI-linux-x86_64-avx2 <in> -o <out>` | v0.4 (202409) | official release binary, **AVX2 required** (no fallback), no `-x` (CRC off) |
+| `fNBLI 0.4` | `fNBLI-linux-x86_64-avx2 <in> -o <out>` | v0.4 fork, tag `lab-2026-12-01` | **this lab's clang fork** of WangXuan95's fNBLI (fast rANS, byte-identical streams), **AVX2 required** (no fallback), no `-x` (CRC off) |
 | `HALIC 0.7.2` | `HALIC_ENCODE_…` / `HALIC_DECODE_…` | 0.7.2 ST x64 AVX2 | **closed-source binary**, not redistributed here |
 | `HALIC 0.7.2 FAST` | `…_FAST_…` | 0.7.2 | same, faster and slightly larger |
 | `OpenJPEG J2K 5/3` | `opj_compress -threads 1` | 2.4.0 | reversible 5/3, lossless |
@@ -81,8 +81,10 @@ git clone https://github.com/vovach777/pyr53 && cd pyr53 && make -j         # -O
 # PALIC-2 (prebuilt, x86-64 v3)
 curl -LO https://raw.githubusercontent.com/vovach777/clic-palic2/main/codec/bin/palic-2-linux-x86_64-v3
 
-# fNBLI 0.4 (official release asset, AVX2 build)
-curl -LO https://github.com/WangXuan95/fNBLI/releases/download/lab-2026-12-01/fNBLI-linux-x86_64-avx2
+# fNBLI 0.4 — this lab's clang fork (upstream source: WangXuan95/NBLI)
+curl -LO https://github.com/vovach777/fNBLI/releases/download/lab-2026-12-01/fNBLI-linux-x86_64-avx2
+#   ...or build it yourself (clang++ is the default; `make CXX=g++` also works):
+#   git clone https://github.com/vovach777/fNBLI && cd fNBLI && make && make ARCH=-mavx2 STATIC=1
 
 # HALIC 0.7.2 - closed source, obtain the Linux static binaries separately:
 #   HALIC_{ENCODE,DECODE}[_FAST]_0.7.2_ST_x64_avx2_Linux_Static
@@ -155,8 +157,9 @@ process startup overhead measured at **0.5 ms** per CLI invocation.
 *Footnote to the plot: 585 images of CLIC 2020 Professional Train (`P6`), 4.09 GB of pixels,
 single thread (`taskset -c 5`, `nice -n 19`), warm cache, every row verified pixel-exact
 (`585/585`). `pyr53` / `PALIC-2` are this lab's codecs, built with **clang++ 21.1.8**
-(`pyr53` `-O3 -march=native` @ `59f9026`); `fNBLI` is the official **v0.4 AVX2 release binary**
-(CRC off). Numbers from `results/2026-11-30_clic2021_585_ryzen9900x.md`.*
+(`pyr53` `-O3 -march=native` @ `59f9026`); `fNBLI` is **our clang-built fork** of WangXuan95's
+fNBLI (tag `lab-2026-12-01`, branch `lab-fast-clang`, CRC off — streams byte-identical to the
+upstream g++ build). Numbers from `results/2026-11-30_clic2021_585_ryzen9900x.md`.*
 
 ```sh
 python3 plot/plot_results.py -i results/2026-11-30_clic2021_585_ryzen9900x.md \
@@ -169,7 +172,7 @@ The set the upstream README calls **CLIC2021** (CLIC 2020 professional train,
 
 `585 files`, `1363.9 Mpx`, `4091.8 MB` of pixels, single thread, `taskset`-pinned, warm cache.
 
-`pyr53` and `PALIC-2` rows were measured with **clang++ 21.1.8** builds (`pyr53` `-O3 -march=native` @ `59f9026`; `PALIC-2` `-march=x86-64-v3`, static).
+`pyr53`, `PALIC-2` and `fNBLI` rows were measured with **clang++ 21.1.8** builds (`pyr53` `-O3 -march=native` @ `59f9026`; `PALIC-2` `-march=x86-64-v3`, static; `fNBLI` from our fork, tag `lab-2026-12-01`).
 Compressed sizes are byte-identical to the earlier gcc-built runs; only the timings changed.
 
 | Codec | Bytes | bpp | vs PNG | vs J2K | enc s | enc MP/s | dec s | dec MP/s | ok/total |
@@ -213,8 +216,9 @@ Compressed sizes are byte-identical to the earlier gcc-built runs; only the timi
 
 *Footnote to the plot: Kodak 24 images converted to **Gray8** (`P5`), 9.4 Mpx, single thread
 (`taskset -c 5`), warm cache, every row verified pixel-exact (`24/24`). `pyr53` / `PALIC-2`
-are this lab's codecs, built with **clang++ 21.1.8**; `fNBLI` is the official **v0.4 AVX2
-release binary**. Numbers from `results/2026-11-30_linux-x86_64_ryzen9900x.md` (`kodak_gray`).*
+are this lab's codecs, built with **clang++ 21.1.8**; `fNBLI` is **our clang-built fork** of
+WangXuan95's fNBLI (tag `lab-2026-12-01`). Numbers from
+`results/2026-11-30_linux-x86_64_ryzen9900x.md` (`kodak_gray`).*
 
 ```sh
 python3 plot/plot_results.py -i results/2026-11-30_linux-x86_64_ryzen9900x.md \
@@ -294,7 +298,7 @@ here every binary is resolved from `BIN_DIR` first, then `PATH`, and **no binari
 | :--- | :---: | :--- | :---: | :---: | :---: |
 | [**pyr53**](https://github.com/vovach777/pyr53) | **this lab** (vovach777), MIT | `pyr53` — built from source, `-O3 -march=native` (clang++ 21.1.8) | ✅ | ✅ | ✅ |
 | [**PALIC-2**](https://github.com/vovach777/clic-palic2) v2.0 | **this lab** (vovach777) | `palic-2-linux-x86_64-v3` (`-march=x86-64-v3`, static) | ✅ | ✅ | ✅ |
-| [**fNBLI**](https://github.com/WangXuan95/NBLI) v0.4 | [X.Wang](https://github.com/WangXuan95) | `fNBLI-linux-x86_64-avx2` — official release asset *(1)* | ❌ | ✅ | ✅ |
+| [**fNBLI**](https://github.com/vovach777/fNBLI) v0.4 *(3)* | [X.Wang](https://github.com/WangXuan95) | `fNBLI-linux-x86_64-avx2` — **this lab's clang fork**, tag `lab-2026-12-01` *(1)* | ✅ | ✅ | ✅ |
 | [**HALIC**](https://github.com/Hakan-Abbas/HALIC-High-Availability-Lossless-Image-Compression-/releases/tag/0.7.2) 0.7.2 | [Hakan Abbas](https://github.com/Hakan-Abbas) | `HALIC_{ENCODE,DECODE}[_FAST]_0.7.2_ST_x64_avx2_Linux_Static` *(2)* | ❌ | ✅ | ✅ |
 | [**OpenJPEG J2K**](https://github.com/uclouvain/openjpeg) 2.4.0 | ISO/IEC 15444-1 | `opj_compress` / `opj_decompress -threads 1` | ✅ | ✅ | ✅ |
 | [**OpenJPH HTJ2K**](https://github.com/aous72/OpenJPH) | ISO/IEC 15444-15 | `ojph_compress` / `ojph_expand` | ✅ | ✅ | ✅ |
@@ -302,8 +306,11 @@ here every binary is resolved from `BIN_DIR` first, then `PATH`, and **no binari
 | [**JPEG XL**](https://github.com/libjxl/libjxl) -e1 / -e7 | ISO/IEC 18181 | `cjxl -d 0` / `djxl`, `--num_threads=0` | ✅ | ✅ | ✅ |
 | [**PNG**](https://optipng.sourceforge.net/) (optipng -o2) | [RFC 2083](https://www.rfc-editor.org/rfc/rfc2083.html) | Pillow `save(PNG)` + `optipng -o2`, decoded via Pillow | ✅ | ✅ | ✅ |
 
-> *(1)*: fNBLI is distributed as a binary only (its source is not published) and it **requires AVX2** —
-> on a CPU without AVX2 it dies with `illegal instruction` rather than a clean error.
+> *(1)*: fNBLI **requires AVX2** — on a CPU without it the binary dies with `illegal instruction`
+> rather than a clean error. The measured binary is the lab's fork build, not WangXuan95's.
+> *(3)*: upstream fNBLI is open source ([WangXuan95/NBLI](https://github.com/WangXuan95/NBLI)); the fork
+> fixes the clang build (`INTx16_AVX2.h`) and adds a faster rANS encoder — the compressed streams stay
+> byte-identical to the g++ build (verified on CLIC valid, odd crops and gray).
 > *(2)*: HALIC ships closed-source static AVX2 binaries; obtain them separately, they are not redistributed here.
 
 Not benchmarked here: **JPEG-LS** (CharLS on Linux builds only a library), legacy JPEG-family
