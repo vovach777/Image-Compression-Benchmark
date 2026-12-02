@@ -46,9 +46,9 @@ fNBLI does not compile with clang — they are marked as such.
 | `pyr53 -t 1024` | `pyr53 enc -t 1024` | same | tiled, random access |
 | `PALIC-2 .pln` | `palic-2-linux-x86_64-v3 c` / `d` | v2.0, commit `5569faa` | byte-stream codec, FSE tables built per tile and stored in the file |
 | `PALIC 1.0` | `palic c <in> <out> -t 1` / `palic d` | commit `823f804`, clang 21.1.8 | this lab's codec, MIT, adaptive per-tile histograms, **no trained tables**, RGB8 only |
-| `fNBLI 0.4 upstream (g++)` | `fNBLI-upstream-gcc <in> -o <out>` | `WangXuan95/NBLI` @ `6561fc8`, g++ 11.4 | unmodified upstream, `-O3 -mavx2 -static`, **AVX2 required** (no fallback), no `-x` (CRC off) |
-| `fNBLI 0.4 fork (g++)` | `fNBLI-fork-gcc <in> -o <out>` | fork @ `8c97f28`, g++ 11.4 | same fork, built with g++ `-mavx2 -static` — isolates the rANS gain from the compiler |
-| `fNBLI 0.4 fork (clang)` | `fNBLI-fork-clang <in> -o <out>` | fork @ `8c97f28`, clang++ 21.1.8 | same fork, clang `-march=x86-64-v3 -static`; all three rows produce byte-identical streams |
+| `fNBLI 0.4 upstream (g++)` | `fNBLI-upstream-gcc <in> -o <out>` | `WangXuan95/NBLI` @ `6561fc8`, g++ 11.4 | unmodified upstream, `-O3 -mavx2 -static`, **AVX2 required** (dies on `SIGILL` without it), no `-x` (CRC off) |
+| `fNBLI 0.4 fork (g++)` | `fNBLI-fork-gcc <in> -o <out>` | fork @ `bae8fc8`, g++ 11.4 | same fork, built with g++ `-mavx2 -static` — isolates the rANS gain from the compiler |
+| `fNBLI 0.4 fork (clang)` | `fNBLI-fork-clang <in> -o <out>` | fork @ `bae8fc8`, clang++ 21.1.8 | same fork, clang `-march=x86-64-v3 -static`, **AVX2 checked**: prints a message and exits with code 2 instead of `SIGILL`; all three rows produce byte-identical streams |
 | `HALIC 0.7.2` | `HALIC_ENCODE_…` / `HALIC_DECODE_…` | 0.7.2 ST x64 AVX2 | **closed-source binary**, not redistributed here |
 | `HALIC 0.7.2 FAST` | `…_FAST_…` | 0.7.2 | same, faster and slightly larger |
 | `OpenJPEG J2K 5/3` | `opj_compress -threads 1` | 2.4.0 | reversible 5/3, lossless |
@@ -103,10 +103,12 @@ git clone https://github.com/vovach777/palic && cd palic
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=clang++ -DLLR_ARCH=x86-64-v3
 cmake --build build --target palic
 
-# fNBLI 0.4 - this lab's fork (upstream source: WangXuan95/NBLI)
-git clone https://github.com/vovach777/fNBLI && cd fNBLI
+# fNBLI 0.4 - this lab's fork (upstream source: WangXuan95/NBLI). Build from source:
+git clone https://github.com/vovach777/fNBLI && cd fNBLI      # main = bae8fc8
 make clean && make CC=clang CXX=clang++ ARCH=-march=x86-64-v3 STATIC=1 build/fNBLI   # clang row
 make clean && make CXX=g++ ARCH=-mavx2 STATIC=1 build/fNBLI                          # g++ row
+# An older prebuilt binary also exists (no CPU check, dies with SIGILL on non-AVX2 CPUs):
+#   https://github.com/vovach777/fNBLI/releases/download/lab-2026-12-01/fNBLI-linux-x86_64-avx2
 
 # fNBLI upstream (g++ only - it does not compile with clang)
 git clone https://github.com/WangXuan95/NBLI && cd NBLI
@@ -188,7 +190,8 @@ process startup overhead measured at **0.3 ms** per CLI invocation.
 single thread (`taskset -c 5`, `nice -n 19`), warm cache, every row verified pixel-exact
 (`585/585`). `pyr53`, `PALIC`, `PALIC-2` and the `fNBLI` fork are this lab's codecs, all built
 with **clang++ 21.1.8 `-march=x86-64-v3`**; the `fNBLI` upstream and `fork (g++)` rows are g++
-builds that exist only to separate the fork's gain from the compiler's. Numbers from
+builds that exist only to separate the fork's gain from the compiler's. The `fNBLI` rows were
+refreshed on the `bae8fc8` builds in a short follow-up run (bytes unchanged). Numbers from
 `results/2026-12-02_clic2021_585_ryzen9900x.md`.*
 
 ```sh
@@ -204,7 +207,7 @@ The set the upstream README calls **CLIC2021** (CLIC 2020 professional train,
 
 All four datasets were re-measured in one session on 2026-12-02, one row after another, so the
 seconds are comparable. Every row of this lab is a **clang++ 21.1.8 `-march=x86-64-v3`** build
-(`pyr53` @ `f7d1852`, `PALIC` @ `823f804`, `PALIC-2` @ `5569faa`, `fNBLI` fork @ `8c97f28`); the
+(`pyr53` @ `f7d1852`, `PALIC` @ `823f804`, `PALIC-2` @ `5569faa`, `fNBLI` fork @ `bae8fc8`); the
 two extra `fNBLI` rows are g++ builds, because upstream fNBLI does not compile with clang.
 Compressed sizes are byte-identical to the earlier gcc-built runs — for `pyr53`, `PALIC-2` and
 `fNBLI` on CLIC 2021 they match the previous table to the byte — only the timings changed.
@@ -212,9 +215,9 @@ Compressed sizes are byte-identical to the earlier gcc-built runs — for `pyr53
 
 | Codec | Bytes | bpp | vs PNG | vs J2K | enc s | enc MP/s | dec s | dec MP/s | ok/total |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| fNBLI 0.4 upstream (g++) | 1337587020 | 7.8454 | -30.1% | -9.15% | 26.90 | 50.7 | 17.22 | 79.2 | 585/585 |
-| fNBLI 0.4 fork (g++) | 1337587020 | 7.8454 | -30.1% | -9.15% | 19.33 | 70.6 | 18.48 | 73.8 | 585/585 |
-| fNBLI 0.4 fork (clang) | 1337587020 | 7.8454 | -30.1% | -9.15% | 15.92 | 85.7 | 15.34 | 88.9 | 585/585 |
+| fNBLI 0.4 upstream (g++) | 1337587020 | 7.8454 | -30.1% | -9.15% | 26.83 | 50.8 | 17.25 | 79.1 | 585/585 |
+| fNBLI 0.4 fork (g++) | 1337587020 | 7.8454 | -30.1% | -9.15% | 19.32 | 70.6 | 18.67 | 73.1 | 585/585 |
+| fNBLI 0.4 fork (clang) | 1337587020 | 7.8454 | -30.1% | -9.15% | 15.97 | 85.4 | 15.43 | 88.4 | 585/585 |
 | JPEG XL -e7 | 1343487884 | 7.8800 | -29.8% | -8.75% | 714.06 | 1.9 | 141.54 | 9.6 | 585/585 |
 | pyr53 -s -t 0 | 1444615807 | 8.4732 | -24.5% | -1.88% | 9.45 | 144.4 | 8.25 | 165.4 | 585/585 |
 | pyr53 -t 0 | 1451438299 | 8.5132 | -24.2% | -1.42% | 9.15 | 149.1 | 7.12 | 191.7 | 585/585 |
@@ -235,9 +238,9 @@ Compressed sizes are byte-identical to the earlier gcc-built runs — for `pyr53
 | Codec | Bytes | bpp | vs PNG | vs J2K | enc s | enc MP/s | dec s | dec MP/s | ok/total |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | JPEG XL -e7 | 10131884 | 8.5889 | -35.3% | -10.29% | 6.69 | 1.4 | 1.25 | 7.5 | 24/24 |
-| fNBLI 0.4 upstream (g++) | 10822082 | 9.1740 | -30.9% | -4.18% | 0.20 | 46.6 | 0.13 | 71.0 | 24/24 |
-| fNBLI 0.4 fork (g++) | 10822082 | 9.1740 | -30.9% | -4.18% | 0.15 | 63.9 | 0.14 | 66.4 | 24/24 |
-| fNBLI 0.4 fork (clang) | 10822082 | 9.1740 | -30.9% | -4.18% | 0.12 | 76.8 | 0.12 | 78.2 | 24/24 |
+| fNBLI 0.4 upstream (g++) | 10822082 | 9.1740 | -30.9% | -4.18% | 0.20 | 46.7 | 0.14 | 66.6 | 24/24 |
+| fNBLI 0.4 fork (g++) | 10822082 | 9.1740 | -30.9% | -4.18% | 0.15 | 64.2 | 0.14 | 67.2 | 24/24 |
+| fNBLI 0.4 fork (clang) | 10822082 | 9.1740 | -30.9% | -4.18% | 0.12 | 77.0 | 0.12 | 79.0 | 24/24 |
 | pyr53 -s -t 0 | 11182891 | 9.4799 | -28.6% | -0.99% | 0.09 | 110.5 | 0.08 | 114.7 | 24/24 |
 | pyr53 -t 0 | 11202406 | 9.4964 | -28.5% | -0.82% | 0.08 | 116.1 | 0.07 | 135.5 | 24/24 |
 | pyr53 -t 1024 | 11202502 | 9.4965 | -28.5% | -0.81% | 0.09 | 108.4 | 0.07 | 136.9 | 24/24 |
@@ -271,9 +274,9 @@ python3 plot/plot_results.py -i results/2026-12-02_linux-x86_64_ryzen9900x.md \
 | Codec | Bytes | bpp | vs PNG | vs J2K | enc s | enc MP/s | dec s | dec MP/s | ok/total |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | JPEG XL -e7 | 4957065 | 4.2022 | -9.5% | -5.83% | 2.18 | 4.3 | 0.41 | 23.0 | 24/24 |
-| fNBLI 0.4 upstream (g++) | 5007374 | 4.2448 | -8.6% | -4.87% | 0.08 | 122.9 | 0.05 | 180.3 | 24/24 |
-| fNBLI 0.4 fork (g++) | 5007374 | 4.2448 | -8.6% | -4.87% | 0.05 | 172.0 | 0.06 | 167.1 | 24/24 |
-| fNBLI 0.4 fork (clang) | 5007374 | 4.2448 | -8.6% | -4.87% | 0.05 | 202.5 | 0.05 | 194.7 | 24/24 |
+| fNBLI 0.4 upstream (g++) | 5007374 | 4.2448 | -8.6% | -4.87% | 0.08 | 122.5 | 0.05 | 176.7 | 24/24 |
+| fNBLI 0.4 fork (g++) | 5007374 | 4.2448 | -8.6% | -4.87% | 0.06 | 171.2 | 0.06 | 166.8 | 24/24 |
+| fNBLI 0.4 fork (clang) | 5007374 | 4.2448 | -8.6% | -4.87% | 0.05 | 202.5 | 0.05 | 194.2 | 24/24 |
 | WebP lossless | 5202612 | 4.4103 | -5.0% | -1.16% | 3.01 | 3.1 | 1.35 | 7.0 | 24/24 |
 | OpenJPEG J2K 5/3 | 5263826 | 4.4622 | -3.9% | +0.00% | 0.75 | 12.5 | 0.65 | 14.5 | 24/24 |
 | PALIC-2 .pln | 5281365 | 4.4771 | -3.6% | +0.33% | 0.03 | 335.5 | 0.03 | 328.5 | 24/24 |
@@ -291,9 +294,9 @@ python3 plot/plot_results.py -i results/2026-12-02_linux-x86_64_ryzen9900x.md \
 
 | Codec | Bytes | bpp | vs PNG | vs J2K | enc s | enc MP/s | dec s | dec MP/s | ok/total |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| fNBLI 0.4 upstream (g++) | 91647078 | 8.0171 | -29.8% | -8.84% | 1.82 | 50.4 | 1.18 | 77.5 | 41/41 |
-| fNBLI 0.4 fork (g++) | 91647078 | 8.0171 | -29.8% | -8.84% | 1.30 | 70.5 | 1.27 | 71.8 | 41/41 |
-| fNBLI 0.4 fork (clang) | 91647078 | 8.0171 | -29.8% | -8.84% | 1.07 | 85.6 | 1.05 | 86.8 | 41/41 |
+| fNBLI 0.4 upstream (g++) | 91647078 | 8.0171 | -29.8% | -8.84% | 1.81 | 50.5 | 1.16 | 78.5 | 41/41 |
+| fNBLI 0.4 fork (g++) | 91647078 | 8.0171 | -29.8% | -8.84% | 1.29 | 70.6 | 1.25 | 73.0 | 41/41 |
+| fNBLI 0.4 fork (clang) | 91647078 | 8.0171 | -29.8% | -8.84% | 1.07 | 85.6 | 1.05 | 87.4 | 41/41 |
 | JPEG XL -e7 | 91842620 | 8.0342 | -29.7% | -8.65% | 48.09 | 1.9 | 9.68 | 9.5 | 41/41 |
 | pyr53 -s -t 0 | 98516248 | 8.6180 | -24.6% | -2.01% | 0.63 | 146.0 | 0.58 | 156.8 | 41/41 |
 | pyr53 -t 0 | 98916068 | 8.6529 | -24.3% | -1.61% | 0.61 | 150.5 | 0.50 | 182.3 | 41/41 |
@@ -357,9 +360,11 @@ here every binary is resolved from `BIN_DIR` first, then `PATH`, and **no binari
 | [**JPEG XL**](https://github.com/libjxl/libjxl) -e1 / -e7 | ISO/IEC 18181 | `cjxl -d 0` / `djxl`, `--num_threads=0` | ✅ | ✅ | ✅ |
 | [**PNG**](https://optipng.sourceforge.net/) (optipng -o2) | [RFC 2083](https://www.rfc-editor.org/rfc/rfc2083.html) | Pillow `save(PNG)` + `optipng -o2`, decoded via Pillow | ✅ | ✅ | ✅ |
 
-> *(1)*: fNBLI **requires AVX2** — on a CPU without it the binary dies with `illegal instruction`
-> rather than a clean error. Upstream does not compile with clang and on Linux needs the
-> `upng.h` → `uPNG.h` case fix, hence the g++ rows.
+> *(1)*: fNBLI **requires AVX2**. The fork checks for it in a constructor that runs before any
+> AVX2 code and, on a CPU without AVX2, prints `fNBLI: this CPU does not support AVX2, which
+> fNBLI requires. Use NBLI (scalar) instead.` and exits with code 2 — no `SIGILL`. Upstream does
+> not compile with clang and on Linux needs the `upng.h` → `uPNG.h` case fix, hence the g++ rows;
+> upstream still dies on `SIGILL` there, which is one more reason the fork is what we ship.
 > *(3)*: upstream fNBLI is open source ([WangXuan95/NBLI](https://github.com/WangXuan95/NBLI)); the fork
 > fixes the clang build (`INTx16_AVX2.h`) and adds a faster rANS encoder — the compressed streams stay
 > byte-identical to the g++ build (verified on CLIC valid, odd crops and gray).
