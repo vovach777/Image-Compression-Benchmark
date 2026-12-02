@@ -326,9 +326,9 @@ aborting the run.
   PALIC-2 and 1.5% smaller than HALIC at 108–154 MP/s encode and 111–184 MP/s decode — an
   order of magnitude faster than WebP, JPEG XL or J2K at comparable or better density.
 * **The fork paid off twice.** The three `fNBLI` rows are byte-identical and differ only in
-  speed: upstream g++ 26.9/17.2 s, our fork with g++ 19.3/18.5 s, our fork with clang
-  15.9/15.3 s — i.e. the faster rANS encoder is worth 1.39x on encode and clang another 1.21x,
-  together **1.69x faster than upstream** at exactly the same bytes.
+  speed: upstream g++ 26.8/17.3 s, our fork with g++ 19.3/18.7 s, our fork with clang
+  16.0/15.4 s — i.e. the faster rANS encoder is worth 1.39x on encode and clang another 1.21x,
+  together **1.68x faster than upstream** at exactly the same bytes.
 * **On Gray8** `pyr53` beats PNG by only 2.7% and loses to PALIC-2, J2K, WebP and JXL-e7 —
   gray is the weak spot of the 5/3 + QUADCTX design.
 * **Tiling is nearly free**: `-t 1024` costs +0.1–0.2% bytes and nothing in speed, and buys
