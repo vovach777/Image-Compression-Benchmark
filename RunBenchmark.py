@@ -150,15 +150,28 @@ def build_codecs():
                       enc=lambda s, d: must([palic, 'c', s, d]),
                       dec=lambda s, d: must([palic, 'd', s, d])))
 
-    # --- fNBLI (WangXuan95, official release binary, v0.4, AVX2) ---
-    [fnbli], miss = need('fNBLI-linux-x86_64-avx2')
+    # --- PALIC (adaptive per-tile histograms, no trained tables; RGB8 only) ---
+    [pali], miss = need('palic')
     if miss:
-        skipped.append('fNBLI: binary not found')
+        skipped.append('PALIC: binary not found')
     else:
-        C.append(dict(name='fNBLI 0.4', mask=0b11, suffix='.fnbli',
-                      note='official release binary',
-                      enc=lambda s, d: must([fnbli, s, '-o', d]),
-                      dec=lambda s, d: must([fnbli, s, '-o', d])))
+        C.append(dict(name='PALIC 1.0', mask=0b10, suffix='.lrn',
+                      note='MIT, adaptive, no trained tables',
+                      enc=lambda s, d: must([pali, 'c', s, d, '-t', '1']),
+                      dec=lambda s, d: must([pali, 'd', s, d, '-t', '1'])))
+
+    # --- fNBLI: upstream g++ vs our fork built with g++ and with clang ---
+    for label, bname, note in [
+        ('fNBLI 0.4 upstream (g++)', 'fNBLI-upstream-gcc', 'g++ -O3 -mavx2, static'),
+        ('fNBLI 0.4 fork (g++)', 'fNBLI-fork-gcc', 'our fork, g++ -mavx2, static'),
+        ('fNBLI 0.4 fork (clang)', 'fNBLI-fork-clang', 'our fork, clang -march=x86-64-v3, static')]:
+        [fb], miss = need(bname)
+        if miss:
+            skipped.append('%s: binary not found (%s)' % (label, bname))
+            continue
+        C.append(dict(name=label, mask=0b11, suffix='.fnbli', note=note,
+                      enc=lambda s, d, e=fb: must([e, s, '-o', d]),
+                      dec=lambda s, d, e=fb: must([e, s, '-o', d])))
 
     # --- HALIC 0.7.2 and FAST (closed-source static AVX2 binaries) ---
     for label, en, de, sfx in [
@@ -251,10 +264,11 @@ def bench_dataset(src_path, codecs, verify=True):
     if not files:
         return None
 
-    support = 0b11
-    for c in codecs:
-        support &= c['mask']
-    usable = [c for c in codecs if c['mask'] & support]
+    # Dataset channel mask: a codec only runs if it supports every channel present.
+    ds_mask = 0b11
+    for f in files:
+        ds_mask &= (0b01 if f[2] == 1 else 0b10)
+    usable = [c for c in codecs if (c['mask'] & ds_mask) == ds_mask]
     total_px = sum(f[3] * f[4] for f in files)
     total_by = sum(f[5] for f in files)
 

@@ -5,7 +5,7 @@ Pareto plots from Markdown benchmark tables in results/*.md.
 
 Usage:
     python3 plot/plot_results.py \
-        --input results/2026-11-30_clic2021_585_ryzen9900x.md \
+        --input results/2026-12-02_clic2021_585_ryzen9900x.md \
         --output plot/CLIC2021.png
 """
 
@@ -30,6 +30,7 @@ FAMILIES = [
     ("WebP lossless",{"color": "#00B0C4", "marker": "v", "ms": 9.0, "ls": "--", "lw": 1.2, "zorder": 4}),
     ("PNG optipng",  {"color": "#EE1111", "marker": "D", "ms": 8.5, "ls": "--", "lw": 1.2, "zorder": 4}),
     ("fNBLI",        {"color": "#E86A00", "marker": "X", "ms": 9.0, "ls": "--", "lw": 1.2, "zorder": 5}),
+    ("PALIC",        {"color": "#C2185B", "marker": "P", "ms": 8.5, "ls": "--", "lw": 1.2, "zorder": 5}),
 ]
 
 
@@ -39,6 +40,8 @@ def classify_family(codec_name: str) -> str:
         return "pyr53"
     if low.startswith("palic-2"):
         return "PALIC-2"
+    if low.startswith("palic"):
+        return "PALIC"
     if low.startswith("halic"):
         return "HALIC 0.7.2"
     if low.startswith("jpeg xl") or low.startswith("jxl"):
@@ -62,6 +65,10 @@ def short_label(codec_name: str) -> str:
         "pyr53 -t 0": "pyr53",
         "pyr53 -t 1024": "pyr53 -t1024",
         "PALIC-2 .pln": "PALIC-2",
+        "PALIC 1.0": "PALIC",
+        "fNBLI 0.4 upstream (g++)": "fNBLI upstream",
+        "fNBLI 0.4 fork (g++)": "fNBLI fork g++",
+        "fNBLI 0.4 fork (clang)": "fNBLI fork clang",
         "HALIC 0.7.2": "HALIC",
         "HALIC 0.7.2 FAST": "HALIC FAST",
         "OpenJPEG J2K 5/3": "OpenJPEG J2K",
@@ -168,7 +175,10 @@ CLIC_ENC_OFFSETS = {
         "JPEG XL -e1":      (9,    4, "left",  "bottom"),
         "JPEG XL -e7":      (0,  -14, "center","top"),
         "PNG optipng -o2":  (-10, -2, "right", "center"),
-        "fNBLI 0.4":        (10,  -3, "left",  "center"),
+        "PALIC 1.0":        (10, -2, "left",  "center"),
+        "fNBLI 0.4 fork (clang)":    (-2, -16, "center","top"),
+        "fNBLI 0.4 fork (g++)":      (0,   15, "center","bottom"),
+        "fNBLI 0.4 upstream (g++)":  (12,   0, "left",  "center"),
 }
 CLIC_DEC_OFFSETS = {
         "pyr53 -s -t 0":    (6,  -13, "left",  "top"),
@@ -183,7 +193,10 @@ CLIC_DEC_OFFSETS = {
         "JPEG XL -e1":      (9,    3, "left",  "center"),
         "JPEG XL -e7":      (0,  -14, "center","top"),
         "PNG optipng -o2":  (9,    0, "left",  "center"),
-        "fNBLI 0.4":        (10,  -3, "left",  "center"),
+        "PALIC 1.0":        (10,  -6, "left",  "center"),
+        "fNBLI 0.4 fork (clang)":    (-4, -16, "center","top"),
+        "fNBLI 0.4 upstream (g++)":  (0,   15, "center","bottom"),
+        "fNBLI 0.4 fork (g++)":      (13,   -2, "left",  "center"),
 }
 GRAY_ENC_OFFSETS = {
     "pyr53 -s -t 0":    (10,  -9, "left",  "top"),
@@ -198,7 +211,9 @@ GRAY_ENC_OFFSETS = {
     "JPEG XL -e1":      (9,    3, "left",  "center"),
     "JPEG XL -e7":      (0,  -13, "center","top"),
     "PNG optipng -o2":  (0,   11, "center","bottom"),
-    "fNBLI 0.4":        (10,   0, "left",  "center"),
+    "fNBLI 0.4 fork (clang)":    (0,  -16, "center","top"),
+    "fNBLI 0.4 upstream (g++)":  (11,   0, "left",  "center"),
+    "fNBLI 0.4 fork (g++)":      (0,    15, "center","bottom"),
 }
 GRAY_DEC_OFFSETS = {
     "pyr53 -s -t 0":    (10, -10, "left",  "top"),
@@ -213,7 +228,9 @@ GRAY_DEC_OFFSETS = {
     "JPEG XL -e1":      (9,    3, "left",  "center"),
     "JPEG XL -e7":      (0,  -13, "center","top"),
     "PNG optipng -o2":  (16,  -13, "left",  "top"),
-    "fNBLI 0.4":        (10,   0, "left",  "center"),
+    "fNBLI 0.4 fork (clang)":    (0,   -15, "center","top"),
+    "fNBLI 0.4 upstream (g++)":  (0,    13, "center","bottom"),
+    "fNBLI 0.4 fork (g++)":      (11,   -6, "left",  "top"),
 }
 OFFSET_SETS = {"clic": (CLIC_ENC_OFFSETS, CLIC_DEC_OFFSETS),
                "gray": (GRAY_ENC_OFFSETS, GRAY_DEC_OFFSETS)}
@@ -327,7 +344,7 @@ def draw_plot(title: str, rows, out_path: Path, footnote: str = "",
 def main():
     ap = argparse.ArgumentParser(description="Plot lossless codec benchmark results.")
     ap.add_argument("--input", "-i", type=Path,
-                    default=Path("results/2026-11-30_clic2021_585_ryzen9900x.md"),
+                    default=Path("results/2026-12-02_clic2021_585_ryzen9900x.md"),
                     help="Path to Markdown results file")
     ap.add_argument("--output", "-o", type=Path,
                     default=Path("plot/CLIC2021.png"),
