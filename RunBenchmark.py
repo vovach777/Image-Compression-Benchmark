@@ -179,10 +179,11 @@ def build_codecs():
          'HALIC_DECODE_0.7.2_ST_x64_avx2_Linux_Static', '.halic'),
         ('HALIC 0.7.2 FAST', 'HALIC_ENCODE_FAST_0.7.2_ST_x64_avx2_Linux_Static',
          'HALIC_DECODE_FAST_0.7.2_ST_x64_avx2_Linux_Static', '.halicf')]:
-        (ebin, dbin), miss = need(en, de)
+        got, miss = need(en, de)          # need() returns (None, missing) when a binary is absent
         if miss:
             skipped.append('%s: binary not found (%s)' % (label, ', '.join(miss)))
             continue
+        ebin, dbin = got
         C.append(dict(name=label, mask=0b11, suffix=sfx, note='closed-source binary',
                       enc=lambda s, d, e=ebin: must([e, s, d]),
                       dec=lambda s, d, e=dbin: must([e, s, d])))

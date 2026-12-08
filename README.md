@@ -75,8 +75,30 @@ shipped), legacy JPEG-family codecs.
 ## Getting the binaries
 
 `BIN_DIR` is a directory holding all executables (or put them on `PATH`).
-`codec/bin/` is git-ignored: no binaries are committed, and the closed-source ones must not
-be redistributed.
+**No binaries live in this repository** — not even the Windows `.exe` files that upstream
+shipped: every codec has a `codec/<NAME>/RECIPE.md` with its source, licence, the exact Linux
+build used for the 2026-12-02 run and the CLI the runner calls. `codec/bin/` is git-ignored, and
+the closed-source binary (HALIC) must be downloaded from its author and never redistributed.
+
+| codec (bench row) | how to get it on Linux |
+|---|---|
+| `pyr53` (`-t 0`, `-s -t 0`, `-t 1024`) | build from source, clang `-march=x86-64-v3` → [`codec/pyr53/RECIPE.md`](codec/pyr53/RECIPE.md) |
+| `PALIC 1.0` | build from source, cmake + clang `LLR_ARCH=x86-64-v3` → [`codec/PALIC/RECIPE.md`](codec/PALIC/RECIPE.md) |
+| `PALIC-2 .pln` | build from `clic-palic2/codec/palic-2` (or use the prebuilt `palic-2-linux-x86_64-v3`) → [`codec/PALIC-2/RECIPE.md`](codec/PALIC-2/RECIPE.md) |
+| `fNBLI 0.4` (upstream, fork g++, fork clang) | build the fork from `vovach777/fNBLI`; g++ build of upstream needs the `upng.h` case fix → [`codec/NBLI/RECIPE.md`](codec/NBLI/RECIPE.md) |
+| `HALIC 0.7.2` / `FAST` | closed-source: download the author's static Linux x64 AVX2 binaries → [`codec/HALIC/RECIPE.md`](codec/HALIC/RECIPE.md) |
+| `OpenJPEG J2K 5/3` | `apt-get install libopenjp2-tools` → [`codec/OpenJPEG/RECIPE.md`](codec/OpenJPEG/RECIPE.md) |
+| `OpenJPH HTJ2K` | build `aous72/OpenJPH` → [`codec/OpenJPH/RECIPE.md`](codec/OpenJPH/RECIPE.md) |
+| `WebP lossless` | `apt-get install webp` → [`codec/WebP/RECIPE.md`](codec/WebP/RECIPE.md) |
+| `JPEG XL -e1/-e7` | static release `jxl-linux-x86_64-static.tar.lz` → [`codec/JPEG-XL/RECIPE.md`](codec/JPEG-XL/RECIPE.md) |
+| `PNG optipng -o2` | `apt-get install optipng` + Pillow → [`codec/PNG/RECIPE.md`](codec/PNG/RECIPE.md) |
+
+Codecs that upstream shipped as Windows `.exe` and that this fork does **not** run (`BIM`, `BMF`,
+`CALIC`, `EMMA`, `FLIC`, `GRALIC`, `JPEG-LS`, `KVICK`, `LEA`, `MRP`, `PGLZ`, `QIC`, `QLIC2`, `QOI`,
+`QOIR`, `ZPNG`, `agiannis_image`, old `NBLI`) each have a `codec/<NAME>/RECIPE.md` that records
+where the code came from and marks it "not in the Linux roster". Their executables were removed
+from the repository (33 files, including the three ELF binaries); only text, licences and source
+archives remain.
 
 ```sh
 # open-source codecs
@@ -124,7 +146,9 @@ g++ -O3 -mavx2 -static -std=c++17 -x c++ -I src/imageio/uPNG \
 
 ## Preparing a dataset
 
-The runner reads binary PNM (`P5` gray / `P6` RGB), one directory per dataset:
+The runner reads binary PNM (`P5` gray / `P6` RGB), one directory per dataset.
+Use the `.ppm` / `.pgm` extensions — `ojph_compress` dispatches on the extension and rejects
+`.pnm`, which is why the shipped `example_image/*.pnm` needs copying to `.ppm` for a dry run.
 
 ```sh
 python3 - <<'PY'

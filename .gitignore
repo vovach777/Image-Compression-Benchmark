@@ -2,3 +2,5 @@ codec/bin/
 RunBenchmark_output/
 *.pyc
 __pycache__/
+codec/**/*.exe
+codec/**/*.so
